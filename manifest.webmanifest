@@ -1,0 +1,16 @@
+{
+  "name": "قرآن مبارک",
+  "short_name": "قرآن مبارک",
+  "description": "قرآن مبارک؛ قابل استفاده بدون اینترنت",
+  "lang": "fa",
+  "dir": "rtl",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#FFFFFF",
+  "theme_color": "#FFFFFF",
+  "icons": [
+    { "src": "IconQuranMobarak.png", "sizes": "192x192 512x512", "type": "image/png", "purpose": "any" }
+  ]
+}
