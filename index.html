@@ -9,6 +9,51 @@
     <link rel="manifest" href="manifest.webmanifest">
     <meta name="theme-color" content="#FFFFFF">
     <link rel="apple-touch-icon" href="IconQuranMobarak.png">
+    <script>
+        // ===== پل دکمه‌ی برگشت مرورگر/گوشی =====
+        // تاریخچه‌ی مرورگر با پشته‌ی ناوبری برنامه هم‌گام می‌شود: هر صفحه‌ی تازه یک ورودی در تاریخچه می‌سازد،
+        // و دکمه‌ی برگشت گوشی به‌جای بستن سایت، یک صفحه به عقب می‌رود (سمت Kotlin: BrowserBackBridge).
+        window.__qmNav = (function () {
+            var depth = 0, ignore = 0, pops = 0, timer = null;
+
+            function save() { try { sessionStorage.setItem('qm_nav_depth', String(depth)); } catch (e) {} }
+            function expectPop() {
+                ignore++;
+                clearTimeout(timer);
+                // اگر به هر دلیل popstate نیامد، شمارنده برای همیشه گیر نکند
+                timer = setTimeout(function () { ignore = 0; }, 800);
+            }
+
+            // بعد از بارگذاری مجدد، ورودی‌های تاریخچه‌ی جلسه‌ی قبل را به ریشه برمی‌گردانیم
+            try {
+                var saved = parseInt(sessionStorage.getItem('qm_nav_depth') || '0', 10);
+                sessionStorage.setItem('qm_nav_depth', '0');
+                if (saved > 0) { expectPop(); history.go(-saved); }
+            } catch (e) {}
+
+            window.addEventListener('popstate', function () {
+                if (ignore > 0) { ignore--; return; }
+                if (depth > 0) { depth--; pops++; save(); }
+            });
+
+            return {
+                // عمق مطلوب (تعداد صفحه‌های روی خانه)
+                set: function (target) {
+                    if (target > depth) {
+                        while (depth < target) { history.pushState(null, '', location.href); depth++; }
+                    } else if (target < depth) {
+                        var n = depth - target;
+                        depth = target;
+                        expectPop();
+                        history.go(-n);
+                    }
+                    save();
+                },
+                // تعداد دفعاتی که کاربر دکمه‌ی برگشت را زده (و خوانده می‌شود)
+                takePops: function () { var p = pops; pops = 0; return p; }
+            };
+        })();
+    </script>
 </head>
 <body style="text-align: center; align-content: center">
     <svg xmlns="http://www.w3.org/2000/svg" width="40" height="40" viewBox="0 0 50 50" role="presentation">
@@ -19,10 +64,77 @@
     </svg>
     <script type="application/javascript" src="webApp.js"></script>
     <script>
-        // روی localhost ثبت نمی‌شود تا در توسعه کش مزاحم نشود
-        if ('serviceWorker' in navigator && location.hostname !== 'localhost') {
-          window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js'));
-        }
+        // ===== بروزرسانی خودکار + دیالوگ «برنامه بروز شد» =====
+        (function () {
+            var UPDATED_KEY = 'qm_just_updated';
+
+            function showUpdatedDialog() {
+                if (document.getElementById('qm-update-overlay')) return;
+                var overlay = document.createElement('div');
+                overlay.id = 'qm-update-overlay';
+                overlay.setAttribute('role', 'dialog');
+                overlay.setAttribute('aria-modal', 'true');
+                overlay.style.cssText = 'position:fixed;inset:0;z-index:2147483647;display:flex;align-items:center;' +
+                    'justify-content:center;background:rgba(0,0,0,.5);direction:rtl;font-family:inherit;';
+                var dark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+                var box = document.createElement('div');
+                box.style.cssText = 'min-width:240px;max-width:80%;padding:24px;border-radius:16px;text-align:center;' +
+                    'box-shadow:0 8px 32px rgba(0,0,0,.3);background:' + (dark ? '#2b2b2b' : '#fff') + ';color:' + (dark ? '#fff' : '#111') + ';';
+                var msg = document.createElement('div');
+                msg.textContent = 'برنامه بروز شد';
+                msg.style.cssText = 'font-size:18px;margin-bottom:20px;';
+                var btn = document.createElement('button');
+                btn.textContent = 'تایید';
+                btn.style.cssText = 'padding:10px 32px;border:0;border-radius:10px;font-size:16px;cursor:pointer;' +
+                    'background:#1b6b4a;color:#fff;';
+                btn.onclick = function () { overlay.remove(); };
+                box.appendChild(msg);
+                box.appendChild(btn);
+                overlay.appendChild(box);
+                document.body.appendChild(overlay);
+            }
+
+            // اگر بارگذاری مجدد به‌خاطر بروزرسانی بوده، دیالوگ را نشان بده
+            try {
+                if (localStorage.getItem(UPDATED_KEY) === '1') {
+                    localStorage.removeItem(UPDATED_KEY);
+                    showUpdatedDialog();
+                }
+            } catch (e) {}
+
+            // روی localhost ثبت نمی‌شود تا در توسعه کش مزاحم نشود
+            if (!('serviceWorker' in navigator) || location.hostname === 'localhost') return;
+
+            // اگر از قبل سرویس‌ورکر کنترل صفحه را داشت، تغییر کنترل‌کننده یعنی «نسخه‌ی جدید» (نه نصب اولیه)
+            var hadController = !!navigator.serviceWorker.controller;
+            var reloading = false;
+
+            function applyUpdate() {
+                if (reloading) return;
+                // اگر صوتی در حال پخش است، تا پایان/توقف آن صبر می‌کنیم
+                var a = window.__qa;
+                if (a && !a.paused && !a.ended) { setTimeout(applyUpdate, 3000); return; }
+                reloading = true;
+                try { localStorage.setItem(UPDATED_KEY, '1'); } catch (e) {}
+                location.reload();
+            }
+
+            navigator.serviceWorker.addEventListener('controllerchange', function () {
+                if (hadController) applyUpdate();
+                hadController = true;
+            });
+
+            window.addEventListener('load', function () {
+                navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).then(function (reg) {
+                    function check() { reg.update().catch(function () {}); }
+                    check();                                   // هر بار که برنامه باز می‌شود
+                    window.addEventListener('online', check);  // اولین اتصال به اینترنت
+                    document.addEventListener('visibilitychange', function () {
+                        if (document.visibilityState === 'visible') check();
+                    });
+                });
+            });
+        })();
     </script>
 </body>
 </html>
