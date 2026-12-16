@@ -10,6 +10,110 @@
     <meta name="theme-color" content="#FFFFFF">
     <link rel="apple-touch-icon" href="IconQuranMobarak.png">
     <script>
+        // ===== دیالوگ پیام (مشترک بین «نصب برنامه» و «بروزرسانی») =====
+        window.__qmShowDialog = function (message, id) {
+            // اگر هنوز صفحه آماده نیست، صبر می‌کنیم
+            if (!document.documentElement) { document.addEventListener('DOMContentLoaded', function () { window.__qmShowDialog(message, id); }); return; }
+            if (document.getElementById(id)) return;
+            var overlay = document.createElement('div');
+            overlay.id = id;
+            overlay.setAttribute('role', 'dialog');
+            overlay.setAttribute('aria-modal', 'true');
+            overlay.style.cssText = 'position:fixed;inset:0;z-index:2147483647;display:flex;align-items:center;' +
+                'justify-content:center;background:rgba(0,0,0,.5);direction:rtl;font-family:inherit;';
+            var dark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+            var box = document.createElement('div');
+            box.style.cssText = 'min-width:240px;max-width:85%;padding:24px;border-radius:16px;text-align:center;' +
+                'box-shadow:0 8px 32px rgba(0,0,0,.3);background:' + (dark ? '#2b2b2b' : '#fff') + ';color:' + (dark ? '#fff' : '#111') + ';';
+            var msg = document.createElement('div');
+            msg.textContent = message;
+            msg.style.cssText = 'font-size:18px;line-height:1.9;margin-bottom:20px;white-space:pre-line;';
+            var btn = document.createElement('button');
+            btn.textContent = 'تایید';
+            btn.style.cssText = 'padding:10px 32px;border:0;border-radius:10px;font-size:16px;cursor:pointer;' +
+                'background:#1b6b4a;color:#fff;';
+            btn.onclick = function () { overlay.remove(); };
+            box.appendChild(msg);
+            box.appendChild(btn);
+            overlay.appendChild(box);
+            // به <html> اضافه می‌شود نه <body>، چون Compose ممکن است محتوای body را مدیریت کند
+            document.documentElement.appendChild(overlay);
+        };
+
+        // ===== نصب برنامه (PWA) =====
+        // دکمه‌ی «نصب برنامه» فقط وقتی دیده می‌شود که برنامه داخل تب مرورگر باز است و مرورگر اجازه‌ی نصب داده باشد.
+        // داخل PWA نصب‌شده (حالت standalone) هرگز نمایش داده نمی‌شود.
+        window.__qmPwa = (function () {
+            var deferred = null;
+            var installedNow = false;   // در همین نشست نصب شده؛ دکمه دیگر لازم نیست
+
+            function isStandalone() {
+                try {
+                    return (window.matchMedia && (window.matchMedia('(display-mode: standalone)').matches ||
+                            window.matchMedia('(display-mode: fullscreen)').matches ||
+                            window.matchMedia('(display-mode: minimal-ui)').matches)) ||
+                        window.navigator.standalone === true;
+                } catch (e) { return false; }
+            }
+
+            window.addEventListener('beforeinstallprompt', function (e) {
+                e.preventDefault();      // نوار پیش‌فرض مرورگر نمایش داده نشود؛ با دکمه‌ی خودمان صدا زده می‌شود
+                deferred = e;
+            });
+
+            // نصب با هر روشی (دکمه‌ی ما یا منوی مرورگر) تمام شد
+            window.addEventListener('appinstalled', function () {
+                deferred = null;
+                installedNow = true;
+                window.__qmShowDialog('نصب برنامه روی صفحه اصلی دستگاه با موفقیت انجام شد', 'qm-install-overlay');
+            });
+
+            // مرورگرهایی که نصب خودکار ندارند (مثل Safari و Firefox): راهنمای «افزودن به صفحه اصلی» نشان داده می‌شود
+            function showManualGuide() {
+                var ua = navigator.userAgent || '';
+                var isIOS = /iPad|iPhone|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+                var isAndroid = /Android/i.test(ua);
+                var isFirefox = /Firefox|FxiOS/i.test(ua);
+                var isSafariMac = !isIOS && /Safari/i.test(ua) && !/Chrome|Chromium|Edg|OPR/i.test(ua);
+                var text;
+                if (isIOS) {
+                    text = 'برای نصب برنامه روی صفحه اصلی:\n' +
+                        '۱) دکمه‌ی اشتراک‌گذاری (Share) پایین یا بالای مرورگر Safari را بزنید\n' +
+                        '۲) گزینه‌ی «Add to Home Screen» (افزودن به صفحه اصلی) را انتخاب کنید\n' +
+                        '۳) روی «Add» بزنید';
+                } else if (isAndroid) {
+                    text = 'برای نصب برنامه روی صفحه اصلی:\n' +
+                        '۱) منوی مرورگر (⋮ یا ☰) را باز کنید\n' +
+                        '۲) «Install app» یا «Add to Home screen» (افزودن به صفحه اصلی) را بزنید';
+                } else if (isSafariMac) {
+                    text = 'برای نصب برنامه:\nاز منوی بالای Safari گزینه‌ی File ← «Add to Dock» را انتخاب کنید.';
+                } else if (isFirefox) {
+                    text = 'مرورگر Firefox روی کامپیوتر نصب برنامه را پشتیبانی نمی‌کند.\nبرای نصب از Chrome، Edge یا Safari استفاده کنید.';
+                } else {
+                    text = 'برای نصب برنامه، از منوی مرورگر گزینه‌ی «Install» یا «Add to Home screen» (افزودن به صفحه اصلی) را انتخاب کنید.';
+                }
+                window.__qmShowDialog(text, 'qm-install-guide-overlay');
+            }
+
+            return {
+                // دکمه در تب مرورگر همیشه دیده می‌شود (حتی اگر مرورگر نصب خودکار نداشته باشد)؛ داخل PWA نصب‌شده هرگز
+                canInstall: function () { return !isStandalone() && !installedNow; },
+                prompt: function () {
+                    if (!deferred) { showManualGuide(); return; }   // نصب خودکار پشتیبانی نمی‌شود یا هنوز آماده نیست
+                    var d = deferred;
+                    deferred = null;     // هر رویداد فقط یک بار قابل استفاده است
+                    try {
+                        d.prompt();
+                        // اگر کاربر در پنجره‌ی مرورگر «لغو» کند، دوباره بتواند تلاش کند
+                        d.userChoice.then(function (choice) {
+                            if (choice && choice.outcome !== 'accepted') deferred = d;
+                        });
+                    } catch (e) { deferred = d; showManualGuide(); }
+                }
+            };
+        })();
+    </script>
+    <script>
         // ===== پل دکمه‌ی برگشت مرورگر/گوشی =====
         // تاریخچه‌ی مرورگر با پشته‌ی ناوبری برنامه هم‌گام می‌شود: هر صفحه‌ی تازه یک ورودی در تاریخچه می‌سازد،
         // و دکمه‌ی برگشت گوشی به‌جای بستن سایت، یک صفحه به عقب می‌رود (سمت Kotlin: BrowserBackBridge).
@@ -64,43 +168,45 @@
     </svg>
     <script type="application/javascript" src="webApp.js"></script>
     <script>
-        // ===== بروزرسانی خودکار + دیالوگ «برنامه بروز شد» =====
+        // ===== بروزرسانی خودکار + دیالوگ «آپدیت نرم افزار با موفقیت انجام شد» =====
         (function () {
-            var UPDATED_KEY = 'qm_just_updated';
+            var LEGACY_KEY = 'qm_just_updated';   // پرچم نسخه‌ی قبلیِ کد (فقط برای عبور از نسخه‌ی قدیمی)
+            var VERSION_KEY = 'qm_build_version'; // نسخه‌ی ساختی که کاربر آخرین بار دیده است
 
             function showUpdatedDialog() {
-                if (document.getElementById('qm-update-overlay')) return;
-                var overlay = document.createElement('div');
-                overlay.id = 'qm-update-overlay';
-                overlay.setAttribute('role', 'dialog');
-                overlay.setAttribute('aria-modal', 'true');
-                overlay.style.cssText = 'position:fixed;inset:0;z-index:2147483647;display:flex;align-items:center;' +
-                    'justify-content:center;background:rgba(0,0,0,.5);direction:rtl;font-family:inherit;';
-                var dark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
-                var box = document.createElement('div');
-                box.style.cssText = 'min-width:240px;max-width:80%;padding:24px;border-radius:16px;text-align:center;' +
-                    'box-shadow:0 8px 32px rgba(0,0,0,.3);background:' + (dark ? '#2b2b2b' : '#fff') + ';color:' + (dark ? '#fff' : '#111') + ';';
-                var msg = document.createElement('div');
-                msg.textContent = 'برنامه بروز شد';
-                msg.style.cssText = 'font-size:18px;margin-bottom:20px;';
-                var btn = document.createElement('button');
-                btn.textContent = 'تایید';
-                btn.style.cssText = 'padding:10px 32px;border:0;border-radius:10px;font-size:16px;cursor:pointer;' +
-                    'background:#1b6b4a;color:#fff;';
-                btn.onclick = function () { overlay.remove(); };
-                box.appendChild(msg);
-                box.appendChild(btn);
-                overlay.appendChild(box);
-                document.body.appendChild(overlay);
+                if (window.__qmUpdateShown) return;      // فقط یک بار در هر بار باز شدن
+                window.__qmUpdateShown = true;
+                window.__qmShowDialog('آپدیت نرم افزار با موفقیت انجام شد', 'qm-update-overlay');
             }
 
-            // اگر بارگذاری مجدد به‌خاطر بروزرسانی بوده، دیالوگ را نشان بده
+            // نسخه‌ی در حال اجرا را از خود سرویس‌ورکر می‌پرسیم و با نسخه‌ی ذخیره‌شده‌ی دفعه‌ی قبل مقایسه می‌کنیم.
+            //  - بار اول اجرای برنامه (نسخه‌ای ذخیره نشده): فقط نسخه ذخیره می‌شود و هیچ دیالوگی نمی‌آید.
+            //  - دفعه‌های بعد: اگر نسخه فرق کرده باشد یعنی برنامه آپدیت شده و دیالوگ آپدیت نشان داده می‌شود.
+            function checkVersion() {
+                var sw = navigator.serviceWorker.controller;
+                if (!sw) return;
+                var ch = new MessageChannel();
+                ch.port1.onmessage = function (e) {
+                    var current = e.data && e.data.version;
+                    if (!current) return;
+                    try {
+                        var previous = localStorage.getItem(VERSION_KEY);
+                        localStorage.setItem(VERSION_KEY, current);
+                        if (previous && previous !== current) showUpdatedDialog();
+                    } catch (err) {}
+                };
+                sw.postMessage({ type: 'GET_VERSION' }, [ch.port2]);
+            }
+
+            // پرچم نسخه‌ی قدیمی کد (اگر صفحه‌ی قبلی گذاشته باشد)
             try {
-                if (localStorage.getItem(UPDATED_KEY) === '1') {
-                    localStorage.removeItem(UPDATED_KEY);
+                if (localStorage.getItem(LEGACY_KEY) === '1') {
+                    localStorage.removeItem(LEGACY_KEY);
                     showUpdatedDialog();
                 }
             } catch (e) {}
+
+            if ('serviceWorker' in navigator && location.hostname !== 'localhost') checkVersion();
 
             // روی localhost ثبت نمی‌شود تا در توسعه کش مزاحم نشود
             if (!('serviceWorker' in navigator) || location.hostname === 'localhost') return;
@@ -115,12 +221,12 @@
                 var a = window.__qa;
                 if (a && !a.paused && !a.ended) { setTimeout(applyUpdate, 3000); return; }
                 reloading = true;
-                try { localStorage.setItem(UPDATED_KEY, '1'); } catch (e) {}
                 location.reload();
             }
 
             navigator.serviceWorker.addEventListener('controllerchange', function () {
-                if (hadController) applyUpdate();
+                if (hadController) applyUpdate();   // بعد از reload، checkVersion دیالوگ را نشان می‌دهد
+                else checkVersion();                // اولین نصب: فقط نسخه را ذخیره می‌کند (بدون دیالوگ)
                 hadController = true;
             });
 
