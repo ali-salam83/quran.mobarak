@@ -11,27 +11,57 @@
     <link rel="apple-touch-icon" href="IconQuranMobarak.png">
     <script>
         // ===== دیالوگ پیام (مشترک بین «نصب برنامه» و «بروزرسانی») =====
-        window.__qmShowDialog = function (message, id) {
+        window.__qmShowDialog = function (message, id, title) {
             // اگر هنوز صفحه آماده نیست، صبر می‌کنیم
-            if (!document.documentElement) { document.addEventListener('DOMContentLoaded', function () { window.__qmShowDialog(message, id); }); return; }
+            if (!document.documentElement) { document.addEventListener('DOMContentLoaded', function () { window.__qmShowDialog(message, id, title); }); return; }
             if (document.getElementById(id)) return;
+
+            // فونت بی‌نازنین (همان فونت دیالوگ‌های برنامه) از منابع خود برنامه؛ اگر پیدا نشد فونت سیستم جایگزین می‌شود
+            if (!document.getElementById('qm-dialog-font') && document.head) {
+                var st = document.createElement('style');
+                st.id = 'qm-dialog-font';
+                st.textContent = "@font-face{font-family:'QMNazanin';font-display:swap;src:url('composeResources/quranmobarak.shared.generated.resources/font/B_Nazanin.ttf') format('truetype');}";
+                document.head.appendChild(st);
+            }
+
+            // رنگ‌ها دقیقاً مثل دیالوگ‌های صوت، زبان و انتخاب صفحه (Theme.kt):
+            // زمینه‌ی جعبه = onSecondary ، متن = onPrimary ، دکمه: زمینه = background و متن = onPrimary
+            // تم را خودِ برنامه (روشن/تیره/سیستم) در localStorage می‌گذارد؛ اگر نبود، تم سیستم.
+            var dark;
+            try {
+                var saved = localStorage.getItem('qm_theme');
+                dark = saved ? saved === 'dark' : (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+            } catch (e) { dark = false; }
+            var c = dark
+                ? { box: '#264A92', text: '#FFFFFF', btnBg: '#112C5E', btnText: '#FFFFFF' }
+                : { box: '#FFFFFF', text: '#164086', btnBg: '#DCD0B3', btnText: '#164086' };
+            var font = "'QMNazanin', Tahoma, 'Segoe UI', sans-serif";
+
             var overlay = document.createElement('div');
             overlay.id = id;
             overlay.setAttribute('role', 'dialog');
             overlay.setAttribute('aria-modal', 'true');
             overlay.style.cssText = 'position:fixed;inset:0;z-index:2147483647;display:flex;align-items:center;' +
-                'justify-content:center;background:rgba(0,0,0,.5);direction:rtl;font-family:inherit;';
-            var dark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+                'justify-content:center;background:rgba(0,0,0,.32);direction:rtl;font-family:' + font + ';';
+
             var box = document.createElement('div');
-            box.style.cssText = 'min-width:240px;max-width:85%;padding:24px;border-radius:16px;text-align:center;' +
-                'box-shadow:0 8px 32px rgba(0,0,0,.3);background:' + (dark ? '#2b2b2b' : '#fff') + ';color:' + (dark ? '#fff' : '#111') + ';';
+            box.style.cssText = 'box-sizing:border-box;width:300px;max-width:90%;max-height:90%;overflow:auto;padding:16px;' +
+                'border-radius:20px;text-align:right;background:' + c.box + ';color:' + c.text + ';';
+
+            if (title) {
+                var ttl = document.createElement('div');
+                ttl.textContent = title;
+                ttl.style.cssText = 'font-size:27px;font-weight:bold;line-height:1.4;margin-top:15px;';
+                box.appendChild(ttl);
+            }
             var msg = document.createElement('div');
             msg.textContent = message;
-            msg.style.cssText = 'font-size:18px;line-height:1.9;margin-bottom:20px;white-space:pre-line;';
+            msg.style.cssText = 'font-size:20px;font-weight:bold;line-height:1.7;margin:15px 0 8px;white-space:pre-line;';
             var btn = document.createElement('button');
             btn.textContent = 'تایید';
-            btn.style.cssText = 'padding:10px 32px;border:0;border-radius:10px;font-size:16px;cursor:pointer;' +
-                'background:#1b6b4a;color:#fff;';
+            btn.style.cssText = 'display:block;box-sizing:border-box;width:calc(100% - 10px);margin:5px;padding:6px 0 4px;border:0;' +
+                'border-radius:12px;font-family:' + font + ';font-size:20px;font-weight:bold;cursor:pointer;' +
+                'background:' + c.btnBg + ';color:' + c.btnText + ';';
             btn.onclick = function () { overlay.remove(); };
             box.appendChild(msg);
             box.appendChild(btn);
@@ -45,7 +75,14 @@
         // داخل PWA نصب‌شده (حالت standalone) هرگز نمایش داده نمی‌شود.
         window.__qmPwa = (function () {
             var deferred = null;
-            var installedNow = false;   // در همین نشست نصب شده؛ دکمه دیگر لازم نیست
+            var FLAG = 'qm_pwa_installed';   // یادآوریِ اینکه برنامه روی این دستگاه نصب شده است
+
+            function setInstalledFlag(v) {
+                try { if (v) localStorage.setItem(FLAG, '1'); else localStorage.removeItem(FLAG); } catch (e) {}
+            }
+            function installedFlag() {
+                try { return localStorage.getItem(FLAG) === '1'; } catch (e) { return false; }
+            }
 
             function isStandalone() {
                 try {
@@ -59,14 +96,25 @@
             window.addEventListener('beforeinstallprompt', function (e) {
                 e.preventDefault();      // نوار پیش‌فرض مرورگر نمایش داده نشود؛ با دکمه‌ی خودمان صدا زده می‌شود
                 deferred = e;
+                setInstalledFlag(false); // مرورگر فقط وقتی این رویداد را می‌دهد که برنامه نصب نیست (مثلاً نصب پاک شده)
             });
 
             // نصب با هر روشی (دکمه‌ی ما یا منوی مرورگر) تمام شد
             window.addEventListener('appinstalled', function () {
                 deferred = null;
-                installedNow = true;
+                setInstalledFlag(true);
                 window.__qmShowDialog('نصب برنامه روی صفحه اصلی دستگاه با موفقیت انجام شد', 'qm-install-overlay');
             });
+
+            // تشخیص نصب بودن: داخل خود PWA، یا (اگر مرورگر پشتیبانی کند) با getInstalledRelatedApps
+            if (isStandalone()) setInstalledFlag(true);
+            try {
+                if (navigator.getInstalledRelatedApps) {
+                    navigator.getInstalledRelatedApps().then(function (apps) {
+                        if (apps && apps.length) setInstalledFlag(true);
+                    }).catch(function () {});
+                }
+            } catch (e) {}
 
             // مرورگرهایی که نصب خودکار ندارند (مثل Safari و Firefox): راهنمای «افزودن به صفحه اصلی» نشان داده می‌شود
             function showManualGuide() {
@@ -75,29 +123,31 @@
                 var isAndroid = /Android/i.test(ua);
                 var isFirefox = /Firefox|FxiOS/i.test(ua);
                 var isSafariMac = !isIOS && /Safari/i.test(ua) && !/Chrome|Chromium|Edg|OPR/i.test(ua);
+                // همه‌ی متن‌ها: اول فارسی، بعد معادل انگلیسی داخل پرانتز
                 var text;
                 if (isIOS) {
                     text = 'برای نصب برنامه روی صفحه اصلی:\n' +
-                        '۱) دکمه‌ی اشتراک‌گذاری (Share) پایین یا بالای مرورگر Safari را بزنید\n' +
-                        '۲) گزینه‌ی «Add to Home Screen» (افزودن به صفحه اصلی) را انتخاب کنید\n' +
-                        '۳) روی «Add» بزنید';
+                        '۱) دکمه‌ی اشتراک‌گذاری (Share) را در سافاری (Safari) بزنید\n' +
+                        '۲) گزینه‌ی «افزودن به صفحه اصلی» (Add to Home Screen) را انتخاب کنید\n' +
+                        '۳) روی «افزودن» (Add) بزنید';
                 } else if (isAndroid) {
                     text = 'برای نصب برنامه روی صفحه اصلی:\n' +
-                        '۱) منوی مرورگر (⋮ یا ☰) را باز کنید\n' +
-                        '۲) «Install app» یا «Add to Home screen» (افزودن به صفحه اصلی) را بزنید';
+                        '۱) منوی مرورگر (Menu ⋮) را باز کنید\n' +
+                        '۲) «نصب برنامه» (Install app) یا «افزودن به صفحه اصلی» (Add to Home screen) را بزنید';
                 } else if (isSafariMac) {
-                    text = 'برای نصب برنامه:\nاز منوی بالای Safari گزینه‌ی File ← «Add to Dock» را انتخاب کنید.';
+                    text = 'برای نصب برنامه:\nاز منوی بالای سافاری (Safari) گزینه‌ی «فایل» (File) ← «افزودن به داک» (Add to Dock) را انتخاب کنید.';
                 } else if (isFirefox) {
-                    text = 'مرورگر Firefox روی کامپیوتر نصب برنامه را پشتیبانی نمی‌کند.\nبرای نصب از Chrome، Edge یا Safari استفاده کنید.';
+                    text = 'مرورگر فایرفاکس (Firefox) روی کامپیوتر نصب برنامه را پشتیبانی نمی‌کند.\n' +
+                        'برای نصب از کروم (Chrome)، اج (Edge) یا سافاری (Safari) استفاده کنید.';
                 } else {
-                    text = 'برای نصب برنامه، از منوی مرورگر گزینه‌ی «Install» یا «Add to Home screen» (افزودن به صفحه اصلی) را انتخاب کنید.';
+                    text = 'برای نصب برنامه، از منوی مرورگر گزینه‌ی «نصب برنامه» (Install) یا «افزودن به صفحه اصلی» (Add to Home screen) را انتخاب کنید.';
                 }
-                window.__qmShowDialog(text, 'qm-install-guide-overlay');
+                window.__qmShowDialog(text, 'qm-install-guide-overlay', 'نصب برنامه');
             }
 
             return {
-                // دکمه در تب مرورگر همیشه دیده می‌شود (حتی اگر مرورگر نصب خودکار نداشته باشد)؛ داخل PWA نصب‌شده هرگز
-                canInstall: function () { return !isStandalone() && !installedNow; },
+                // دکمه فقط وقتی دیده می‌شود که برنامه نصب نشده باشد؛ داخل PWA و بعد از نصب (حتی در تب مرورگر) هرگز
+                canInstall: function () { return !isStandalone() && (!!deferred || !installedFlag()); },
                 prompt: function () {
                     if (!deferred) { showManualGuide(); return; }   // نصب خودکار پشتیبانی نمی‌شود یا هنوز آماده نیست
                     var d = deferred;

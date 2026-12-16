@@ -10,6 +10,8 @@
   "orientation": "any",
   "background_color": "#FFFFFF",
   "theme_color": "#FFFFFF",
+  "related_applications": [{ "platform": "webapp", "url": "manifest.webmanifest" }],
+  "prefer_related_applications": false,
   "icons": [
     { "src": "IconQuranMobarak.png", "sizes": "192x192 512x512", "type": "image/png", "purpose": "any" }
   ]
